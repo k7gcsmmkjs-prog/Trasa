@@ -31,7 +31,12 @@ html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%}
 .rd{font-family:ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
 main{max-width:520px;margin:0 auto;padding:14px 16px 120px}
-h1{font-size:34px;line-height:1.1;letter-spacing:-.025em;margin:10px 4px 16px;font-weight:800}
+h1{font-size:34px;line-height:1.1;letter-spacing:-.025em;margin:0;font-weight:800}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 4px 16px}
+.ibs{display:flex;gap:8px;flex:none}
+.ib{width:42px;height:42px;border-radius:50%;border:0;background:var(--card);color:var(--ink);display:grid;place-items:center;box-shadow:0 1px 0 var(--line);padding:0}
+.ib:active{transform:scale(.94)}
+.ib svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 8px 8px}
 .hidden{display:none!important}
 .card{background:var(--card);border-radius:22px;overflow:hidden;box-shadow:0 1px 0 var(--line)}
@@ -64,7 +69,10 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 8px 8px}
 .chip.est{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .mf{font-size:12px;color:var(--muted);padding:0 16px 12px}
 .mp-grid line{stroke:var(--grid);stroke-width:1}
-.mp-glow{fill:none;stroke:var(--route);stroke-opacity:.2;stroke-width:12;stroke-linecap:round;stroke-linejoin:round}
+.mp-glow{fill:none;stroke:var(--card);stroke-opacity:.9;stroke-width:8;stroke-linecap:round;stroke-linejoin:round}
+:root[data-theme="dark"] .mp-tiles{filter:url(#dk)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .mp-tiles{filter:url(#dk)}}
+.tiles-ok .mp-cities{display:none}
 .mp-line{fill:none;stroke:var(--route);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
 .mp-line.est{stroke-dasharray:2 9;stroke-width:4.5}
 .mp-line.draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.2s cubic-bezier(.3,.1,.2,1) forwards}
@@ -103,7 +111,7 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 8px 8px}
 </head>
 <body>
 <main>
-  <h1 class="rd">Kolik stojí cesta</h1>
+  <div class="top"><h1 class="rd">Kolik stojí cesta</h1><div class="ibs"><button class="ib" id="reload" type="button" aria-label="Obnovit stránku"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></button><button class="ib" id="theme" type="button" aria-label="Přepnout světlý a tmavý režim"><svg viewBox="0 0 24 24" id="themeIco"></svg></button></div></div>
 
   <div class="card rt">
     <div class="row"><input id="from" type="text" placeholder="Odkud, např. Olomouc" autocomplete="off" autocapitalize="words" aria-label="Odkud"></div>
@@ -115,7 +123,7 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 8px 8px}
   <div class="card map hidden" id="mapCard" style="margin-top:14px">
     <div class="mh"><b class="rd" id="mapTitle"></b><span class="chip" id="mapBadge"></span></div>
     <svg id="mapSvg" viewBox="0 0 360 230" role="img" aria-label="Schéma trasy"></svg>
-    <div class="mf">Orientační schéma trasy bez podkladové mapy.</div>
+    <div class="mf">Mapa © přispěvatelé OpenStreetMap. Bez internetu se zobrazí jen schéma trasy.</div>
   </div>
 
   <div class="hero">
@@ -189,6 +197,7 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 8px 8px}
     var meta=km?kmTxt+(S.back?" tam i zpět":""):"Zadej trasu nebo kilometry";
     if(km&&S.mins)meta+=" · "+fmtT(S.mins)+" jedním směrem";
     if(km&&total)meta+=" · "+(total/km).toLocaleString("cs-CZ",{maximumFractionDigits:1})+" Kč/km";
+    if(km&&(!nv(S.cons)||!nv(S.price)))meta+=" · doplň spotřebu a cenu pro náklady";
     $("meta").textContent=meta;
     $("rowPp").classList.toggle("hidden",pp<2);$("rPp").textContent=kc(total/pp);
     $("bs").textContent=pp>1?kc(total/pp)+" na osobu":(km?kmTxt:"");
@@ -213,12 +222,17 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 8px 8px}
     card.classList.remove("hidden");
     var W=360,H=230,P=44,p=m.path,i,minLa=90,maxLa=-90,minLo=180,maxLo=-180;
     p.forEach(function(q){minLa=Math.min(minLa,q[0]);maxLa=Math.max(maxLa,q[0]);minLo=Math.min(minLo,q[1]);maxLo=Math.max(maxLo,q[1])});
-    var cl=Math.cos((minLa+maxLa)/2*Math.PI/180),dx=Math.max((maxLo-minLo)*cl,.01),dy=Math.max(maxLa-minLa,.01);
+    function mx(lo){return (lo+180)/360}function my(la){var r=la*Math.PI/180;return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2}
+    var x0=mx(minLo),x1=mx(maxLo),y0=my(maxLa),y1=my(minLa),dx=Math.max(x1-x0,1e-5),dy=Math.max(y1-y0,1e-5);
     var sc=Math.min((W-2*P)/dx,(H-2*P)/dy),ox=(W-dx*sc)/2,oy=(H-dy*sc)/2;
-    function pt(la,lo){return [ox+(lo-minLo)*cl*sc,oy+(maxLa-la)*sc]}
-    var s="",g="";
+    function pt(la,lo){return [ox+(mx(lo)-x0)*sc,oy+(my(la)-y0)*sc]}
+    var s='<defs><filter id="dk" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.528 -1.316 -0.132 0 0.92 -0.392 -0.396 -0.132 0 0.92 -0.392 -1.316 0.788 0 0.92 0 0 0 1 0"/></filter></defs>',g="";
     for(i=1;i<8;i++){g+='<line x1="'+(W/8*i)+'" y1="0" x2="'+(W/8*i)+'" y2="'+H+'"/>';if(i<6)g+='<line x1="0" y1="'+(H/6*i)+'" x2="'+W+'" y2="'+(H/6*i)+'"/>'}
     s+='<g class="mp-grid">'+g+'</g>';
+    var z=Math.max(2,Math.min(15,Math.round(Math.log(sc/170)/Math.LN2))),n=Math.pow(2,z),t=sc/n,tl="";
+    var ta=Math.floor((x0-ox/sc)*n),tb=Math.floor((x0+(W-ox)/sc)*n),tc=Math.floor((y0-oy/sc)*n),td=Math.floor((y0+(H-oy)/sc)*n);
+    if((tb-ta+1)*(td-tc+1)<=30){for(var a=ta;a<=tb;a++){for(var c=tc;c<=td;c++){if(a<0||a>=n||c<0||c>=n)continue;tl+='<image href="https://tile.openstreetmap.org/'+z+'/'+a+'/'+c+'.png" x="'+(ox+(a/n-x0)*sc).toFixed(2)+'" y="'+(oy+(c/n-y0)*sc).toFixed(2)+'" width="'+(t+.6).toFixed(2)+'" height="'+(t+.6).toFixed(2)+'" onload="this.ownerSVGElement.classList.add(\'tiles-ok\')"/>'}}}
+    s+='<g class="mp-tiles">'+tl+'</g>';
     var A=pt(p[0][0],p[0][1]),B=pt(p[p.length-1][0],p[p.length-1][1]);
     var cities=[];
     CITY.forEach(function(c){
@@ -227,11 +241,11 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 8px 8px}
       if(Math.hypot(q[0]-A[0],q[1]-A[1])<46||Math.hypot(q[0]-B[0],q[1]-B[1])<46)return;
       cities.push([c[0],q]);
     });
-    cities.slice(0,6).forEach(function(c){
+    s+='<g class="mp-cities">';cities.slice(0,6).forEach(function(c){
       var q=c[1],left=q[0]>W-80;
       s+='<circle class="mp-city" cx="'+q[0].toFixed(1)+'" cy="'+q[1].toFixed(1)+'" r="3"/><text class="mp-t" x="'+(q[0]+(left?-7:7)).toFixed(1)+'" y="'+(q[1]+4).toFixed(1)+'" text-anchor="'+(left?"end":"start")+'">'+esc(c[0])+'</text>';
     });
-    var d="";
+    s+='</g>';var d="";
     p.forEach(function(q,k){var z=pt(q[0],q[1]);d+=(k?"L":"M")+z[0].toFixed(1)+" "+z[1].toFixed(1)});
     s+='<path class="mp-glow" d="'+d+'"/><path class="mp-line'+(m.est?" est":(animate?" draw":""))+'" pathLength="1" d="'+d+'"/>';
     function lab(z,n,end){
@@ -302,6 +316,14 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 8px 8px}
   $("back").addEventListener("change",function(){S.back=this.checked;paint()});
   $("veh").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;S.v=b.dataset.v;labels();paint()});
   $("go").addEventListener("click",route);
+  $("reload").addEventListener("click",function(){location.reload()});
+  var SUN='<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',MOON='<path d="M21 13.5A9 9 0 1 1 10.5 3a7 7 0 0 0 10.5 10.5z"/>';
+  function effTheme(){var t=document.documentElement.getAttribute("data-theme");return t||(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}
+  function icon(t){$("themeIco").innerHTML=t==="dark"?SUN:MOON}
+  function setTheme(t){document.documentElement.setAttribute("data-theme",t);document.querySelector('meta[name="color-scheme"]').setAttribute("content",t);icon(t)}
+  $("theme").addEventListener("click",function(){var t=effTheme()==="dark"?"light":"dark";setTheme(t);try{localStorage.setItem("trasa-theme",t)}catch(e){}});
+  var st=null;try{st=localStorage.getItem("trasa-theme")}catch(e){}
+  if(st==="dark"||st==="light")setTheme(st);else icon(effTheme());
   ["from","to"].forEach(function(id){$(id).addEventListener("keydown",function(e){if(e.key==="Enter"){this.blur();route()}})});
 
   load();fill();labels();drawMap(false);paint();
