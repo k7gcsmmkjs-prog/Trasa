@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Trasa">
-<title>Trasa a náklady</title>
+<meta name="apple-mobile-web-app-title" content="Cena cesty">
+<title>Cena cesty</title>
 <style>
 :root{
   --bg:#f2f3f1;--card:#fff;--ink:#101713;--muted:#6a746e;--line:rgba(60,70,64,.16);--fill:#dfe3e0;
@@ -73,6 +73,11 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 8px 8px}
 :root[data-theme="dark"] .mp-tiles{filter:url(#dk)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .mp-tiles{filter:url(#dk)}}
 .tiles-ok .mp-cities{display:none}
+.map svg{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.mz{position:absolute;right:12px;bottom:42px;display:flex;flex-direction:column;gap:8px}
+.mz button{width:38px;height:38px;border-radius:50%;border:0;background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:var(--ink);font:600 22px/1 -apple-system,Helvetica,Arial,sans-serif;display:grid;place-items:center;padding:0;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.mz button:active{transform:scale(.92)}
+.mz svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .mp-line{fill:none;stroke:var(--route);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
 .mp-line.est{stroke-dasharray:2 9;stroke-width:4.5}
 .mp-line.draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.2s cubic-bezier(.3,.1,.2,1) forwards}
@@ -111,7 +116,7 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 8px 8px}
 </head>
 <body>
 <main>
-  <div class="top"><h1 class="rd">Kolik stojí cesta</h1><div class="ibs"><button class="ib" id="reload" type="button" aria-label="Obnovit stránku"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></button><button class="ib" id="theme" type="button" aria-label="Přepnout světlý a tmavý režim"><svg viewBox="0 0 24 24" id="themeIco"></svg></button></div></div>
+  <div class="top"><h1 class="rd">Cena cesty</h1><div class="ibs"><button class="ib" id="reload" type="button" aria-label="Vymazat vše a začít znovu" title="Vymazat vše"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></button><button class="ib" id="theme" type="button" aria-label="Přepnout světlý a tmavý režim"><svg viewBox="0 0 24 24" id="themeIco"></svg></button></div></div>
 
   <div class="card rt">
     <div class="row"><input id="from" type="text" placeholder="Odkud, např. Olomouc" autocomplete="off" autocapitalize="words" aria-label="Odkud"></div>
@@ -123,7 +128,8 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 8px 8px}
   <div class="card map hidden" id="mapCard" style="margin-top:14px">
     <div class="mh"><b class="rd" id="mapTitle"></b><span class="chip" id="mapBadge"></span></div>
     <svg id="mapSvg" viewBox="0 0 360 230" role="img" aria-label="Schéma trasy"></svg>
-    <div class="mf">Mapa © přispěvatelé OpenStreetMap. Bez internetu se zobrazí jen schéma trasy.</div>
+    <div class="mz"><button type="button" id="zin" aria-label="Přiblížit">+</button><button type="button" id="zout" aria-label="Oddálit">−</button><button type="button" id="zfit" aria-label="Celá trasa"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+    <div class="mf">Mapa © přispěvatelé OpenStreetMap. Přibližuj dvěma prsty nebo tlačítky. Bez internetu jen schéma.</div>
   </div>
 
   <div class="hero">
@@ -175,7 +181,7 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 8px 8px}
     ["Karlovy Vary",50.2319,12.872],["Prostějov",49.4719,17.1118],["Přerov",49.4551,17.4509],["Opava",49.9387,17.9026],
     ["Vyškov",49.2777,16.999],["Znojmo",48.8555,16.0488],["Vídeň",48.2082,16.3738],["Bratislava",48.1486,17.1077],
     ["Krakov",50.0647,19.945],["Berlín",52.52,13.405],["Drážďany",51.0504,13.7373]];
-  var IDX={};
+  var IDX={},MV={k:1,cx:null,cy:null},PV=null,VB={x:0,y:0,w:360,h:230},MW=360,MH=230;
   function norm(s){return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[,.].*$/,"").trim()}
   CITY.forEach(function(c){IDX[norm(c[0])]=c});
   function nv(x){var v=parseFloat(String(x).replace(",","."));return isFinite(v)&&v>0?v:0}
@@ -225,6 +231,8 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 8px 8px}
     function mx(lo){return (lo+180)/360}function my(la){var r=la*Math.PI/180;return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2}
     var x0=mx(minLo),x1=mx(maxLo),y0=my(maxLa),y1=my(minLa),dx=Math.max(x1-x0,1e-5),dy=Math.max(y1-y0,1e-5);
     var sc=Math.min((W-2*P)/dx,(H-2*P)/dy),ox=(W-dx*sc)/2,oy=(H-dy*sc)/2;
+    if(MV.cx!==null){sc*=MV.k;ox=W/2-(MV.cx-x0)*sc;oy=H/2-(MV.cy-y0)*sc}
+    PV={x0:x0,y0:y0,ox:ox,oy:oy,sc:sc};
     function pt(la,lo){return [ox+(mx(lo)-x0)*sc,oy+(my(la)-y0)*sc]}
     var s='<defs><filter id="dk" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0.528 -1.316 -0.132 0 0.92 -0.392 -0.396 -0.132 0 0.92 -0.392 -1.316 0.788 0 0.92 0 0 0 1 0"/></filter></defs>',g="";
     for(i=1;i<8;i++){g+='<line x1="'+(W/8*i)+'" y1="0" x2="'+(W/8*i)+'" y2="'+H+'"/>';if(i<6)g+='<line x1="0" y1="'+(H/6*i)+'" x2="'+W+'" y2="'+(H/6*i)+'"/>'}
@@ -254,7 +262,7 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 8px 8px}
     }
     s+='<circle class="mp-a" cx="'+A[0].toFixed(1)+'" cy="'+A[1].toFixed(1)+'" r="7"/><circle class="mp-b" cx="'+B[0].toFixed(1)+'" cy="'+B[1].toFixed(1)+'" r="8"/>';
     s+=lab(A,m.a.n)+lab(B,m.b.n);
-    $("mapSvg").innerHTML=s;
+    $("mapSvg").innerHTML=s;VB.x=0;VB.y=0;VB.w=W;VB.h=H;$("mapSvg").setAttribute("viewBox","0 0 "+W+" "+H);
     $("mapTitle").textContent=m.a.n+" → "+m.b.n;
     var bd=$("mapBadge");bd.textContent=m.est?"Odhad":(S.km?Math.round(nv(S.km))+" km":"Trasa");bd.className="chip"+(m.est?" est":"");
   }
@@ -272,7 +280,7 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 8px 8px}
     var x=Math.sin(dl/2)*Math.sin(dl/2)+Math.cos(a[0]*t)*Math.cos(b[0]*t)*Math.sin(dn/2)*Math.sin(dn/2);
     return 12742*Math.asin(Math.sqrt(x));
   }
-  function thin(c){var st=Math.max(1,Math.ceil(c.length/120)),o=[],i;for(i=0;i<c.length;i+=st)o.push([c[i][1],c[i][0]]);var l=c[c.length-1];o.push([l[1],l[0]]);return o}
+  function thin(c){var st=Math.max(1,Math.ceil(c.length/500)),o=[],i;for(i=0;i<c.length;i+=st)o.push([c[i][1],c[i][0]]);var l=c[c.length-1];o.push([l[1],l[0]]);return o}
   function offline(a,b){
     var ca=IDX[norm(a)],cb=IDX[norm(b)];
     if(!ca||!cb)return false;
@@ -284,13 +292,13 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 8px 8px}
   }
   function route(){
     var a=$("from").value.trim(),b=$("to").value.trim();
-    S.from=a;S.to=b;
+    S.from=a;S.to=b;MV={k:1,cx:null,cy:null};
     if(!a||!b){msg("Vyplň, odkud a kam jedeš.",true);return}
     var btn=$("go");btn.disabled=true;btn.textContent="Hledám trasu…";msg("");
     var pa,pb;
     Promise.all([geocode(a),geocode(b)]).then(function(p){
       pa=p[0];pb=p[1];
-      var url="https://router.project-osrm.org/route/v1/driving/"+pa.lon+","+pa.lat+";"+pb.lon+","+pb.lat+"?overview=simplified&geometries=geojson";
+      var url="https://router.project-osrm.org/route/v1/driving/"+pa.lon+","+pa.lat+";"+pb.lon+","+pb.lat+"?overview=full&geometries=geojson";
       return fetch(url,{signal:timeout(12000)}).then(function(r){if(!r.ok)throw new Error("route");return r.json()});
     }).then(function(d){
       if(!d.routes||!d.routes.length)throw new Error("noroute");
@@ -316,7 +324,69 @@ h2{font-size:13px;font-weight:600;color:var(--muted);margin:22px 8px 8px}
   $("back").addEventListener("change",function(){S.back=this.checked;paint()});
   $("veh").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;S.v=b.dataset.v;labels();paint()});
   $("go").addEventListener("click",route);
-  $("reload").addEventListener("click",function(){location.reload()});
+  function resetAll(){
+    S={v:"fuel",from:"",to:"",km:"",back:false,cons:"",price:"",people:"",ph:"",pr:"",pd:"",toll:"",mins:0,map:null};
+    MV={k:1,cx:null,cy:null};
+    try{localStorage.removeItem(KEY)}catch(e){}
+    fill();labels();msg("");drawMap(false);paint();window.scrollTo(0,0);
+  }
+  $("reload").addEventListener("click",resetAll);
+  var svg=$("mapSvg"),moved=false,tp=null,lastTap=null,md=null;
+  function zoomed(){return MV.k>1.01||VB.w<MW-.5}
+  function toSvg(cx,cy){var r=svg.getBoundingClientRect(),u=VB.w/r.width;return [VB.x+(cx-r.left)*u,VB.y+(cy-r.top)*u]}
+  function setVB(){svg.setAttribute("viewBox",VB.x+" "+VB.y+" "+VB.w+" "+VB.h)}
+  function zoomAt(f,sx,sy){
+    var nw=Math.max(MW*MV.k/64,Math.min(MW*MV.k,VB.w/f)),r=nw/VB.w;
+    VB.x=sx-(sx-VB.x)*r;VB.y=sy-(sy-VB.y)*r;VB.w=nw;VB.h=nw*MH/MW;setVB();moved=true;
+  }
+  function pan(dx,dy){var r=svg.getBoundingClientRect(),u=VB.w/r.width;VB.x-=dx*u;VB.y-=dy*u;setVB();moved=true}
+  function commit(){
+    if(!PV||!moved)return;moved=false;
+    var cx=VB.x+VB.w/2,cy=VB.y+VB.h/2,f=MW/VB.w;
+    MV.cx=PV.x0+(cx-PV.ox)/PV.sc;MV.cy=PV.y0+(cy-PV.oy)/PV.sc;
+    MV.k=Math.min(64,MV.k*f);
+    if(MV.k<1.02){MV.k=1;MV.cx=null;MV.cy=null}
+    drawMap(false);
+  }
+  function dist(t){return Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY)}
+  svg.addEventListener("touchstart",function(e){
+    var t=e.touches;
+    if(t.length===2){tp={m:2,d:dist(t),x:(t[0].clientX+t[1].clientX)/2,y:(t[0].clientY+t[1].clientY)/2}}
+    else if(t.length===1){
+      var n=Date.now();
+      if(lastTap&&n-lastTap.t<300&&Math.hypot(t[0].clientX-lastTap.x,t[0].clientY-lastTap.y)<30){
+        var q=toSvg(t[0].clientX,t[0].clientY);zoomAt(2,q[0],q[1]);commit();lastTap=null;tp=null;return;
+      }
+      lastTap={t:n,x:t[0].clientX,y:t[0].clientY};tp={m:1,x:t[0].clientX,y:t[0].clientY};
+    }
+  },{passive:true});
+  svg.addEventListener("touchmove",function(e){
+    var t=e.touches;if(!tp)return;
+    if(t.length===2&&tp.m===2){
+      e.preventDefault();
+      var d=dist(t),mx2=(t[0].clientX+t[1].clientX)/2,my2=(t[0].clientY+t[1].clientY)/2;
+      pan(mx2-tp.x,my2-tp.y);
+      var q=toSvg(mx2,my2);zoomAt(d/tp.d,q[0],q[1]);
+      tp.d=d;tp.x=mx2;tp.y=my2;
+    }else if(t.length===1&&tp.m===1&&zoomed()){
+      e.preventDefault();pan(t[0].clientX-tp.x,t[0].clientY-tp.y);tp.x=t[0].clientX;tp.y=t[0].clientY;
+    }
+  },{passive:false});
+  function endTouch(e){
+    var t=e.touches;
+    if(t.length===1){tp={m:1,x:t[0].clientX,y:t[0].clientY}}
+    else if(t.length===0){tp=null;setTimeout(commit,60)}
+  }
+  svg.addEventListener("touchend",endTouch,{passive:true});
+  svg.addEventListener("touchcancel",endTouch,{passive:true});
+  svg.addEventListener("mousedown",function(e){if(zoomed())md=[e.clientX,e.clientY]});
+  window.addEventListener("mousemove",function(e){if(!md)return;pan(e.clientX-md[0],e.clientY-md[1]);md=[e.clientX,e.clientY]});
+  window.addEventListener("mouseup",function(){if(md){md=null;commit()}});
+  svg.addEventListener("dblclick",function(e){var q=toSvg(e.clientX,e.clientY);zoomAt(2,q[0],q[1]);commit()});
+  function zoomBtn(f){zoomAt(f,VB.x+VB.w/2,VB.y+VB.h/2);commit()}
+  $("zin").addEventListener("click",function(){zoomBtn(2)});
+  $("zout").addEventListener("click",function(){zoomBtn(.5)});
+  $("zfit").addEventListener("click",function(){MV={k:1,cx:null,cy:null};drawMap(false)});
   var SUN='<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',MOON='<path d="M21 13.5A9 9 0 1 1 10.5 3a7 7 0 0 0 10.5 10.5z"/>';
   function effTheme(){var t=document.documentElement.getAttribute("data-theme");return t||(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")}
   function icon(t){$("themeIco").innerHTML=t==="dark"?SUN:MOON}
